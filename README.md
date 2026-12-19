@@ -10,6 +10,7 @@ A speed reader for PDFs that shows one word at a time, so your eyes stay still a
 
 ## Table of Contents
 
+- [The Reading Technique](#the-reading-technique)
 - [Included Tools](#included-tools)
   - [Library](#1-library)
   - [Reader](#2-reader)
@@ -20,6 +21,18 @@ A speed reader for PDFs that shows one word at a time, so your eyes stay still a
 - [Settings](#settings)
 - [Built With](#built-with)
 - [Contributing](#contributing)
+
+## The Reading Technique
+
+Fovea uses **RSVP (Rapid Serial Visual Presentation)**: words appear one after another in the same place, instead of being laid out across a page.
+
+- **Less eye movement** - In normal reading, your eyes jump from word to word and line to line. With RSVP, they stay in one spot.
+- **A focus letter** - A word is easiest to recognise when you look slightly left of its centre, known as the **Optimal Recognition Point (ORP)**. Fovea marks that letter in red and keeps it in the same position for every word.
+- **Natural rhythm** - Long words stay on screen 1.5 times longer, commas 1.3 times and sentence endings 2 times, giving you a moment to take them in.
+
+The name comes from the **fovea**, the small part of the eye that gives you your sharpest vision.
+
+> **Tip:** Start at around 250 words per minute and speed up gradually. Going faster usually means understanding less, and RSVP makes it harder to glance back, so slow down for difficult or important text.
 
 ## Included Tools
 
