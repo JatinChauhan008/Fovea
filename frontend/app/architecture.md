@@ -4,7 +4,7 @@
 
 ## Overview
 
-The pages a reader uses: sign in, the library (upload, continue reading, delete), the reader itself (one word at a time with the place kept saved), and Stats. All pages are client components that call the API through `lib/api.ts`; the signed-in state lives in `lib/auth.tsx`.
+The pages a reader uses: the library (upload, continue reading, delete), the reader itself (one word at a time with the place kept saved), and Stats. All pages are client components that call the API through `lib/api.ts`; the reader's preferred speed lives in `lib/profile.tsx`.
 
 Shared look: `components/PageParts.tsx` holds the page heading, error line, text link (and its class for link-styled buttons) and loading line, so every page uses the same pieces. Colours are the paper/ink tokens in `globals.css`; the quietest ink (`--ink-faint`) meets 4.5:1 contrast in both themes. On touch screens (`pointer: coarse`) every `.btn` and `.tap` control is at least 44px. Pages add their own bottom space, so the reader can be exactly one screen tall. `app/not-found.tsx` and `app/error.tsx` (with `retry`) cover unknown addresses and pages that crash. The tab icon is `app/icon.svg`: the red recognition letter between the reader's two notches, with dark-mode colours.
 
@@ -12,7 +12,7 @@ Shared look: `components/PageParts.tsx` holds the page heading, error line, text
 
 | Submodule | Trigger |
 |---|---|
-| Sign-in | `/login`; the app's first load (restoring a saved sign-in) |
+| Profile | the app's first load |
 | Library | `/` |
 | Reader | `/read/[id]` |
 | Stats | `/analytics` |
@@ -20,50 +20,19 @@ Shared look: `components/PageParts.tsx` holds the page heading, error line, text
 
 ---
 
-## Submodule: Sign-in
+## Submodule: Profile
 
 ### Trigger
-Visiting `/login`; any page load with a saved token; any 401 from the API.
-
-### Business use case
-Create an account or sign in; stay signed in across visits; never get signed out just because the server was briefly down.
+The app's first load.
 
 ### Flow (English)
-On load, if a token is saved, ask the server who it belongs to; every page, the login page included, shows a loading line until that answer arrives (so a signed-in reader never sees the login form flash). A 401 clears the token (the reader lands on `/login`); any other failure keeps the token and shows "Can't reach Fovea right now" with Try again. Signing in or up stores the new token. Any later 401 from any request clears the token and signs the reader out.
+Load the reader's preferred speed and share it with every page. If the server can't be reached, show "Can't reach Fovea right now" with Try again. Leaving a document updates the speed, so the library's estimates match.
 
 ### Helpers
-- `AuthProvider`, `useAuth`, `useRequireAuth`, `useRememberSpeed` — Tier 1 (`lib/auth.tsx`).
-- `api`, `ApiError`, `getToken`/`setToken`, `SESSION_EXPIRED_EVENT` — Tier 1 (`lib/api.ts`).
-- `ServerUnreachable` — `components/ServerUnreachable.tsx`.
-
-### Data model
-n/a — browser storage key `fovea.token` only.
-
-### Security & scoping
-The token is in `localStorage` and sent as a bearer header; the server is the real gate. Sign-up asks for 8–72 characters (the server enforces 72 bytes).
+- `ProfileProvider`, `useProfile`, `useRememberSpeed` — Tier 1 (`lib/profile.tsx`).
 
 ### Tests
-#### Layer 1 — DB helper tests
-n/a — no database in the frontend.
-#### Layer 2 — Non-DB helper tests
-`lib/__tests__/api.test.ts`: network failure and 500 keep the token; a 401 clears it and announces it.
-#### Layer 3 — Flow tests
-`lib/__tests__/auth.test.tsx`: an unreachable server shows the retry screen and keeps the token; retry carries on; leaving a document updates the remembered speed.
-#### Layer 4 — API e2e
-n/a — covered by the backend's layer 4.
-#### Layer 5 — API user journey
-n/a — see the backend doc.
-#### Layer 6 — Browser e2e
-- Sign up, land on the library, sign out, sign back in.
-- Stop the backend, reload: the retry screen shows; start it, Try again: back in, still signed in.
-
-### Visual checklist (manual, on request)
-- Login and sign-up forms at phone and desktop width; error text under a wrong password.
-- Reloading while signed in: a loading line, never the login form.
-- Retry screen centred, readable in light and dark mode.
-
-### LLM-judge points
-n/a — all assertions are deterministic.
+`lib/__tests__/profile.test.tsx`: the retry screen, carrying on after a retry, the remembered speed.
 
 ---
 
@@ -76,7 +45,7 @@ n/a — all assertions are deterministic.
 Upload PDFs, see each document's size, estimated reading time and progress, continue the last one, delete one.
 
 ### Flow (English)
-While the sign-in is checked, show the loading line. Fetch the documents (each with the reader's place). Show "You were on page N of …" for the most recently read unfinished one. Each row (`DocumentRow`) shows pages, words and an estimate at the reader's speed (`formatDuration`), then "Finished" (from the server's `finished`), a progress bar, or "Not started". Uploading (`UploadDropzone`) shows the upload percentage, then "Extracting text…", and adds the new document to the top; dropping several files adds the first and says so. Delete asks inline ("Yes, delete" / "Keep", focus moves to the confirm button); on mouse screens it appears on hover or focus, on touch screens it is always shown.
+Until the profile loads, show the loading line. Fetch the documents (each with the reader's place). Show "You were on page N of …" for the most recently read unfinished one. Each row (`DocumentRow`) shows pages, words and an estimate at the reader's speed (`formatDuration`), then "Finished" (from the server's `finished`), a progress bar, or "Not started". Uploading (`UploadDropzone`) shows the upload percentage, then "Extracting text…", and adds the new document to the top; dropping several files adds the first and says so. Delete asks inline ("Yes, delete" / "Keep", focus moves to the confirm button); on mouse screens it appears on hover or focus, on touch screens it is always shown.
 
 ### Helpers
 - `DocumentRow`, `UploadDropzone`, `PageParts` (`components/`), `formatDuration` (`lib/format.ts`), `DEFAULT_WPM` (`lib/constants.ts`), `api.upload` (XMLHttpRequest, so it can report progress).
@@ -91,7 +60,7 @@ n/a — the server scopes the list to the reader.
 #### Layer 1 — DB helper tests
 n/a — no database in the frontend.
 #### Layer 2 — Non-DB helper tests
-`lib/__tests__/format.test.ts`: minutes, at least one minute, whole hours, hours and minutes. `components/__tests__/DocumentRow.test.tsx`: size and estimate, Finished from the server, inline delete confirmation and backing out. `components/__tests__/UploadDropzone.test.tsx`: upload percentage then extracting, only the first of several files with a note, the highlight survives moving over the button. `lib/__tests__/api.test.ts`: upload progress, the server's refusal reason, sign-out on 401, unreachable server.
+`lib/__tests__/format.test.ts`: minutes, at least one minute, whole hours, hours and minutes. `components/__tests__/DocumentRow.test.tsx`: size and estimate, Finished from the server, inline delete confirmation and backing out. `components/__tests__/UploadDropzone.test.tsx`: upload percentage then extracting, only the first of several files with a note, the highlight survives moving over the button. `lib/__tests__/api.test.ts`: upload progress, the server's refusal reason, unreachable server.
 #### Layer 3 — Flow tests
 n/a — the page keeps its own small fetch, delete and "last read" logic inline (unlike the reader, it wasn't split into hooks); it is covered by the visual checklist and the layer 6 scenarios.
 #### Layer 4 — API e2e
@@ -145,7 +114,7 @@ n/a — the server refuses other readers' documents (the page shows "Document no
 #### Layer 1 — DB helper tests
 n/a — no database in the frontend.
 #### Layer 2 — Non-DB helper tests
-`useRsvp.test.ts`: timing per word, sentence and long-word holds, the ×3 cap, speed changes, stretch reporting, jumps not counted, waiting at the loaded end, a chunk not restarting the word, waiting for an unloaded page or position, play cancelling the wait, a single step not waiting, giving up on a page that doesn't exist. `useProgressSaver.test.ts`: periodic saves while playing only, saves when hidden, logs a stretch with a save, reports failing saves until one succeeds. `useDocumentWords.test.ts`: preferred speed for a new document, loads to the saved place then streams the rest, bad link, unopenable document, a failed later chunk keeps the reader open, waits for sign-in. `useReaderKeys.test.ts`: every shortcut, speed limits, ignores form fields and Space on a button. `wordSize.test.ts`: never above the normal size, sized by the longer side, longer words get a smaller limit. `components/__tests__/RsvpDisplay.test.tsx`: tapping the word plays/pauses, labelled Pause while reading, the red letter is marked. `useReader.test.ts`: a paused stretch reaches the saver, finishing saves the place, a hidden tab pauses only while playing. `api.test.ts`: keepalive on both save calls.
+`useRsvp.test.ts`: timing per word, sentence and long-word holds, the ×3 cap, speed changes, stretch reporting, jumps not counted, waiting at the loaded end, a chunk not restarting the word, waiting for an unloaded page or position, play cancelling the wait, a single step not waiting, giving up on a page that doesn't exist. `useProgressSaver.test.ts`: periodic saves while playing only, saves when hidden, logs a stretch with a save, reports failing saves until one succeeds. `useDocumentWords.test.ts`: preferred speed for a new document, loads to the saved place then streams the rest, bad link, unopenable document, a failed later chunk keeps the reader open, waits for the profile. `useReaderKeys.test.ts`: every shortcut, speed limits, ignores form fields and Space on a button. `wordSize.test.ts`: never above the normal size, sized by the longer side, longer words get a smaller limit. `components/__tests__/RsvpDisplay.test.tsx`: tapping the word plays/pauses, labelled Pause while reading, the red letter is marked. `useReader.test.ts`: a paused stretch reaches the saver, finishing saves the place, a hidden tab pauses only while playing. `api.test.ts`: keepalive on both save calls.
 #### Layer 3 — Flow tests
 n/a — the page composes the hooks above; checked by the visual checklist.
 #### Layer 4 — API e2e

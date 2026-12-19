@@ -10,6 +10,7 @@ Places are unique per (user, document); lookups use that unique index.
 """
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import Progress, User
@@ -33,6 +34,14 @@ def save_progress(
     if progress is None:
         progress = Progress(user_id=user.id, document_id=document_id)
         db.add(progress)
+        try:
+            db.flush()
+        except IntegrityError:
+            # Another save for this document got in first; update its row instead.
+            db.rollback()
+            progress = find_progress(db, user.id, document_id)
+            if progress is None:
+                raise
     progress.word_index = word_index
     progress.page = page
     progress.wpm = wpm

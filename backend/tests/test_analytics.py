@@ -63,7 +63,7 @@ def test_trend_keeps_only_the_last_30_active_days():
 
 
 def _reader_with_history(db) -> User:
-    user = User(email=f"stats-{datetime.now().timestamp()}@example.com", hashed_password="x")
+    user = User()
     db.add(user)
     db.commit()
     finished = Document(
@@ -126,7 +126,7 @@ def test_totals_add_up_reading_and_ignore_tiny_stretches_for_fastest():
 
 def test_totals_are_zero_for_someone_who_has_not_read():
     with SessionLocal() as db:
-        user = User(email="never-read@example.com", hashed_password="x")
+        user = User()
         db.add(user)
         db.commit()
 
@@ -157,7 +157,7 @@ def test_recent_sessions_only_returns_sessions_since_the_cutoff():
 # --- endpoint -----------------------------------------------------------------
 
 
-def test_summary_groups_days_in_the_readers_time_zone(client, auth, document):
+def test_summary_groups_days_in_the_readers_time_zone(client, document):
     session = {
         "document_id": document["id"],
         "start_index": 0,
@@ -165,12 +165,12 @@ def test_summary_groups_days_in_the_readers_time_zone(client, auth, document):
         "wpm": 300,
         "duration_seconds": 20.0,
     }
-    client.post("/sessions", json=session, headers=auth)
+    client.post("/sessions", json=session)
 
     # UTC-12 and UTC+14 are 26 hours apart, so the same moment is always on a later
     # day for the reader who is ahead.
-    behind = client.get("/analytics/summary?utc_offset_minutes=-720", headers=auth).json()
-    ahead = client.get("/analytics/summary?utc_offset_minutes=840", headers=auth).json()
+    behind = client.get("/analytics/summary?utc_offset_minutes=-720").json()
+    ahead = client.get("/analytics/summary?utc_offset_minutes=840").json()
 
     behind_day = date.fromisoformat(behind["trend"][0]["date"])
     ahead_day = date.fromisoformat(ahead["trend"][0]["date"])
@@ -179,5 +179,5 @@ def test_summary_groups_days_in_the_readers_time_zone(client, auth, document):
     assert behind["current_streak_days"] == 1
 
 
-def test_summary_rejects_an_impossible_offset(client, auth):
-    assert client.get("/analytics/summary?utc_offset_minutes=9999", headers=auth).status_code == 422
+def test_summary_rejects_an_impossible_offset(client):
+    assert client.get("/analytics/summary?utc_offset_minutes=9999").status_code == 422

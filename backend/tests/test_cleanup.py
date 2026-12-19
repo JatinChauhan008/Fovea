@@ -30,7 +30,7 @@ def _make_document(db, user: User, status: str) -> Document:
 
 def test_removes_failed_and_stuck_documents_and_their_files():
     with SessionLocal() as db:
-        user = User(email="cleanup@example.com", hashed_password="x")
+        user = User()
         db.add(user)
         db.commit()
         failed = _make_document(db, user, "failed")

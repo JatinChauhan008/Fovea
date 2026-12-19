@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { IBM_Plex_Mono, IBM_Plex_Sans, Literata } from "next/font/google";
-import { AuthProvider } from "@/lib/auth";
+import { ProfileProvider } from "@/lib/profile";
 import { NavBar } from "@/components/NavBar";
 import "./globals.css";
 
@@ -27,11 +27,11 @@ export default function RootLayout({
   return (
     <html lang="en" className={`${sans.variable} ${serif.variable} ${mono.variable}`}>
       <body className="min-h-dvh">
-        <AuthProvider>
+        <ProfileProvider>
           <NavBar />
           {/* Pages add their own bottom space, so the reader can fill exactly one screen. */}
           <main className="mx-auto w-full max-w-4xl px-5 sm:px-8">{children}</main>
-        </AuthProvider>
+        </ProfileProvider>
       </body>
     </html>
   );

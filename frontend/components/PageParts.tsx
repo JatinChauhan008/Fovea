@@ -37,8 +37,8 @@ export function ErrorText({
 }
 
 /**
- * A loading line: centred low on the page while a whole page waits (the sign-in
- * check), or `inline` where one section waits for its data.
+ * A loading line: centred low on the page while a whole page waits (the reader's
+ * profile), or `inline` where one section waits for its data.
  */
 export function PageLoading({
   label = "Loading…",

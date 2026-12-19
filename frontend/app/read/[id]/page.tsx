@@ -15,18 +15,18 @@ import { useParams } from "next/navigation";
 import { ErrorText, PageLoading, TextLink } from "@/components/PageParts";
 import { ReaderControls } from "@/components/ReaderControls";
 import { RsvpDisplay } from "@/components/RsvpDisplay";
-import { useRememberSpeed, useRequireAuth } from "@/lib/auth";
 import { MAX_WPM, MIN_WPM } from "@/lib/constants";
+import { useProfile, useRememberSpeed } from "@/lib/profile";
 import { type LoadedDocument, useDocumentWords } from "@/lib/useDocumentWords";
 import { useReader } from "@/lib/useReader";
 import { usePauseWhenHidden, useReaderKeys } from "@/lib/useReaderKeys";
 
 export default function ReaderPage() {
   const params = useParams<{ id: string }>();
-  const { user, loading } = useRequireAuth();
+  const { profile } = useProfile();
 
-  // Fetch the document and its words, once the sign-in is known.
-  const { loaded, error, streamError } = useDocumentWords(Number(params.id), user);
+  // Fetch the document and its words, once the preferred speed is known.
+  const { loaded, error, streamError } = useDocumentWords(Number(params.id), profile);
 
   if (error) {
     return (
@@ -39,7 +39,7 @@ export default function ReaderPage() {
     );
   }
 
-  if (loading || !user || !loaded) {
+  if (!loaded) {
     return <PageLoading label="Opening document…" />;
   }
 

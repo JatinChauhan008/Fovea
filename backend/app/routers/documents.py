@@ -1,7 +1,7 @@
 """
 Document flows: uploading a PDF, listing the library, opening one document, streaming
-its words, and deleting it. Every route acts only on the signed-in reader's documents;
-someone else's document answers 404.
+its words, and deleting it. Everything belongs to the one
+reader; there is no sign-in.
 
 Docs: ./architecture.md
 """
@@ -18,8 +18,8 @@ from app.models import User
 from app.permissions import get_owned_document
 from app.queries.documents import create_document, delete_document, list_documents
 from app.queries.progress import find_progress, progress_by_document
+from app.queries.users import get_reader
 from app.schemas import ContentOut, DocumentOut, DocumentWithProgress
-from app.security import get_current_user
 from app.services.extraction import extract_pdf
 from app.services.pdf_service import PdfExtractionError, guess_title, read_tokens
 from app.services.reading import document_with_progress
@@ -41,7 +41,7 @@ logger = logging.getLogger(__name__)
 @router.post("/upload", response_model=DocumentOut, status_code=status.HTTP_201_CREATED)
 def upload(
     file: UploadFile = File(...),
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_reader),
     db: Session = Depends(get_db),
 ) -> DocumentOut:
     """
@@ -113,7 +113,7 @@ def upload(
 
 @router.get("/documents", response_model=list[DocumentWithProgress])
 def library(
-    user: User = Depends(get_current_user), db: Session = Depends(get_db)
+    user: User = Depends(get_reader), db: Session = Depends(get_db)
 ) -> list[DocumentWithProgress]:
     """The reader's documents, newest first, each with how far through it they are."""
     # Their documents, and their place in each, in two queries.
@@ -127,11 +127,11 @@ def library(
 @router.get("/documents/{document_id}", response_model=DocumentWithProgress)
 def open_document(
     document_id: int,
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_reader),
     db: Session = Depends(get_db),
 ) -> DocumentWithProgress:
     """One document and the reader's place in it."""
-    # Load the document, refusing anyone but its owner.
+    # Load the document, or answer 404.
     document = get_owned_document(db, document_id, user)
 
     # Where they left off, if they've started it.
@@ -145,11 +145,11 @@ def stream_words(
     document_id: int,
     start: int = Query(0, ge=0),
     limit: int = Query(5000, ge=1, le=50000),
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_reader),
     db: Session = Depends(get_db),
 ) -> ContentOut:
     """A window of the document's words, so the reader can stream a long book in chunks."""
-    # Load the document, refusing anyone but its owner.
+    # Load the document, or answer 404.
     document = get_owned_document(db, document_id, user)
 
     # Its parsed words (cached, so streaming a book parses it once).
@@ -175,11 +175,11 @@ def stream_words(
 @router.delete("/documents/{document_id}", status_code=status.HTTP_204_NO_CONTENT)
 def remove_document(
     document_id: int,
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_reader),
     db: Session = Depends(get_db),
 ) -> None:
     """Delete a document with its place, reading history and files."""
-    # Load the document, refusing anyone but its owner.
+    # Load the document, or answer 404.
     document = get_owned_document(db, document_id, user)
     files = (document.stored_path, document.tokens_path)
 

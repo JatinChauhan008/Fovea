@@ -1,4 +1,5 @@
 import os
+import shutil
 import tempfile
 from pathlib import Path
 
@@ -7,14 +8,14 @@ from pathlib import Path
 _TMP = Path(tempfile.mkdtemp(prefix="fovea-tests-"))
 os.environ["DATABASE_URL"] = f"sqlite:///{_TMP / 'test.db'}"
 os.environ["STORAGE_DIR"] = str(_TMP / "storage")
-os.environ["JWT_SECRET"] = "test-secret"
 os.environ["FOVEA_ENV"] = "development"
 
 import fitz  # noqa: E402
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from app.db import migrate_database  # noqa: E402
+from app.config import get_settings  # noqa: E402
+from app.db import Base, SessionLocal, migrate_database  # noqa: E402
 from app.main import app  # noqa: E402
 
 PASSAGE = (
@@ -56,49 +57,21 @@ def _database():
 
 @pytest.fixture
 def client():
+    """The app with an empty library; there is one reader, so tests would otherwise share it."""
+    with SessionLocal() as db:
+        for table in reversed(Base.metadata.sorted_tables):
+            db.execute(table.delete())
+        db.commit()
+    shutil.rmtree(get_settings().storage_dir, ignore_errors=True)
     with TestClient(app) as test_client:
         yield test_client
 
 
-def register_reader(client) -> dict[str, str]:
-    """Register a fresh user and return ready-to-use auth headers."""
-    import uuid
-
-    email = f"reader-{uuid.uuid4().hex[:8]}@example.com"
-    response = client.post(
-        "/auth/register", json={"email": email, "password": "correct-horse-battery"}
-    )
-    assert response.status_code == 201, response.text
-    token = response.json()["access_token"]
-    return {"Authorization": f"Bearer {token}"}
-
-
 @pytest.fixture
-def auth(client):
-    return register_reader(client)
-
-
-@pytest.fixture
-def intruder(client):
-    """A second, unrelated reader."""
-    return register_reader(client)
-
-
-@pytest.fixture
-def document(client, auth):
+def document(client):
     response = client.post(
         "/upload",
         files={"file": ("report.pdf", make_pdf(), "application/pdf")},
-        headers=auth,
     )
     assert response.status_code == 201, response.text
     return response.json()
-
-
-@pytest.fixture(autouse=True)
-def _fresh_rate_limits():
-    """Every test starts with empty sign-in counters, since they all share one client address."""
-    from app.rate_limit import login_limiter, signup_limiter
-
-    login_limiter.reset()
-    signup_limiter.reset()

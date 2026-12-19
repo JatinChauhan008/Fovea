@@ -1,13 +1,12 @@
 import type {
   Analytics,
-  AuthResponse,
   Content,
   Doc,
+  Profile,
   Progress,
 } from "./types";
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
-const TOKEN_KEY = "fovea.token";
 
 export class ApiError extends Error {
   constructor(
@@ -19,28 +18,13 @@ export class ApiError extends Error {
   }
 }
 
-export function getToken(): string | null {
-  if (typeof window === "undefined") return null;
-  return window.localStorage.getItem(TOKEN_KEY);
-}
-
-export function setToken(token: string | null) {
-  if (typeof window === "undefined") return;
-  if (token) window.localStorage.setItem(TOKEN_KEY, token);
-  else window.localStorage.removeItem(TOKEN_KEY);
-}
-
-/** Fired when the API rejects a stored token, so the app can sign out. */
-export const SESSION_EXPIRED_EVENT = "fovea:session-expired";
-
 const UNREACHABLE = "Cannot reach the Fovea API. Is the backend running on port 8000?";
 
 /**
  * Turns a finished response into its data, or throws an ApiError carrying the
- * server's reason. A 401 anywhere but the login form means the saved sign-in was
- * rejected, so it is cleared and the app is told to sign out.
+ * server's reason.
  */
-function readResponse<T>(status: number, raw: string, path: string, token: string | null): T {
+function readResponse<T>(status: number, raw: string): T {
   const ok = status >= 200 && status < 300;
   let data = null;
   try {
@@ -48,11 +32,6 @@ function readResponse<T>(status: number, raw: string, path: string, token: strin
   } catch {
     // Proxies and crashed workers answer with plain text or HTML.
     if (ok) throw new ApiError("The server sent a response Fovea could not read.", status);
-  }
-
-  if (status === 401 && token && !path.startsWith("/auth/login")) {
-    setToken(null);
-    window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
   }
 
   if (!ok) {
@@ -70,12 +49,8 @@ function readResponse<T>(status: number, raw: string, path: string, token: strin
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const token = getToken();
   const headers = new Headers(init.headers);
-  if (token) headers.set("Authorization", `Bearer ${token}`);
-  // JSON bodies are sent as strings. Forms (sign-in) and uploads set or imply their
-  // own type, which must not be overwritten: sign-in sent as JSON arrives empty.
-  if (typeof init.body === "string" && !headers.has("Content-Type")) {
+  if (typeof init.body === "string") {
     headers.set("Content-Type", "application/json");
   }
 
@@ -87,7 +62,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
 
   if (response.status === 204) return undefined as T;
-  return readResponse<T>(response.status, await response.text(), path, token);
+  return readResponse<T>(response.status, await response.text());
 }
 
 /**
@@ -97,19 +72,17 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
  */
 function uploadWithProgress(file: File, onProgress?: (sent: number) => void): Promise<Doc> {
   return new Promise((resolve, reject) => {
-    const token = getToken();
     const body = new FormData();
     body.append("file", file);
 
     const xhr = new XMLHttpRequest();
     xhr.open("POST", `${BASE_URL}/upload`);
-    if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable) onProgress?.(event.loaded / event.total);
     };
     xhr.onload = () => {
       try {
-        resolve(readResponse<Doc>(xhr.status, xhr.responseText, "/upload", token));
+        resolve(readResponse<Doc>(xhr.status, xhr.responseText));
       } catch (err) {
         reject(err);
       }
@@ -120,24 +93,7 @@ function uploadWithProgress(file: File, onProgress?: (sent: number) => void): Pr
 }
 
 export const api = {
-  // --- auth ---
-  register: (email: string, password: string) =>
-    request<AuthResponse>("/auth/register", {
-      method: "POST",
-      body: JSON.stringify({ email, password }),
-    }),
-
-  login: (email: string, password: string) => {
-    // FastAPI's OAuth2 password flow expects form encoding, not JSON.
-    const form = new URLSearchParams({ username: email, password });
-    return request<AuthResponse>("/auth/login", {
-      method: "POST",
-      body: form,
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    });
-  },
-
-  me: () => request<AuthResponse["user"]>("/auth/me"),
+  profile: () => request<Profile>("/profile"),
 
   // --- documents ---
   upload: uploadWithProgress,

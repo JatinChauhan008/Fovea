@@ -22,11 +22,11 @@ def utcnow() -> datetime:
 
 
 class User(Base):
+    """The one reader who owns everything; there are no accounts."""
+
     __tablename__ = "users"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
-    hashed_password: Mapped[str] = mapped_column(String(255))
     preferred_wpm: Mapped[int] = mapped_column(Integer, default=250)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 

@@ -14,7 +14,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import get_settings
 from app.db import SessionLocal, migrate_database
 from app.logging_setup import configure_logging, log_requests
-from app.routers import analytics, auth, documents, progress
+from app.origin_check import refuse_other_websites
+from app.queries.users import ensure_reader
+from app.routers import analytics, documents, profile, progress
 from app.services.cleanup import remove_unfinished_documents
 from app.upload_limit import UploadSizeLimit
 
@@ -41,8 +43,10 @@ async def lifespan(app: FastAPI):
     # Bring the database schema up to date (marking an older version's database first).
     migrate_database()
 
-    # Clear out half-made documents that older versions could leave behind.
+    # Make sure there is a reader, then clear out half-made documents that older
+    # versions could leave behind.
     with SessionLocal() as db:
+        ensure_reader(db)
         removed = remove_unfinished_documents(db)
     if removed:
         logger.info("removed unfinished documents from an older version", extra={"count": removed})
@@ -59,18 +63,19 @@ app = FastAPI(
 
 # Added first so it sits inside the request logger, which then records its 413s.
 app.add_middleware(UploadSizeLimit, path="/upload")
+app.middleware("http")(refuse_other_websites)
 app.middleware("http")(log_requests)
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
-    # Requests carry a bearer token, not cookies, so credentialed CORS isn't needed.
+    # Requests carry no cookies, so credentialed CORS isn't needed.
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-app.include_router(auth.router)
+app.include_router(profile.router)
 app.include_router(documents.router)
 app.include_router(progress.router)
 app.include_router(analytics.router)

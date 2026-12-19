@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { CONTENT_CHUNK, DEFAULT_WPM } from "./constants";
-import type { Doc, User, WordToken } from "./types";
+import type { Doc, Profile, WordToken } from "./types";
 
 export interface LoadedDocument {
   doc: Doc;
@@ -20,26 +20,26 @@ export interface LoadedDocument {
  * Words up to the reader's saved place are fetched before `loaded` is set, so
  * resuming deep in a book lands on the right word; the rest then streams in
  * behind the reader, CONTENT_CHUNK words at a time. Reading starts at the saved
- * speed, else the reader's preferred speed. Nothing loads until `user` is known.
+ * speed, else the reader's preferred speed. Nothing loads until `profile` is known.
  * `error` holds a message to show if the link or the document is bad (nothing to
  * read). If a later chunk fails once reading has started, the reader stays open
  * with what has loaded and `streamError` says the rest didn't arrive.
  */
-export function useDocumentWords(documentId: number, user: User | null) {
+export function useDocumentWords(documentId: number, profile: Profile | null) {
   const [loaded, setLoaded] = useState<LoadedDocument | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [streamError, setStreamError] = useState<string | null>(null);
 
-  // Loading depends on who is signed in, not on later changes to their account
-  // (such as the remembered speed), so the speed is read through a ref.
-  const userId = user?.id;
-  const preferredWpm = useRef(user?.preferred_wpm);
+  // Loading waits for the profile but must not restart when the remembered
+  // speed changes, so the speed is read through a ref.
+  const profileId = profile?.id;
+  const preferredWpm = useRef(profile?.preferred_wpm);
   useEffect(() => {
-    preferredWpm.current = user?.preferred_wpm;
-  }, [user?.preferred_wpm]);
+    preferredWpm.current = profile?.preferred_wpm;
+  }, [profile?.preferred_wpm]);
 
   useEffect(() => {
-    if (userId === undefined) return;
+    if (profileId === undefined) return;
     if (!Number.isInteger(documentId)) {
       queueMicrotask(() => setError("That isn't a valid document link."));
       return;
@@ -90,7 +90,7 @@ export function useDocumentWords(documentId: number, user: User | null) {
     return () => {
       cancelled = true;
     };
-  }, [documentId, userId]);
+  }, [documentId, profileId]);
 
   return { loaded, error, streamError };
 }

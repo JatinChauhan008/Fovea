@@ -4,11 +4,11 @@
 
 ## Overview
 
-The backend turns an uploaded PDF into a list of words ready for one-word-at-a-time reading (each word carries the letter to highlight, a hold multiplier and its page). It keeps each reader's place in each document and a log of every stretch they read, and adds those up for the Stats page. Everything belongs to one account: no sharing, no roles.
+The backend turns an uploaded PDF into a list of words ready for one-word-at-a-time reading (each word carries the letter to highlight, a hold multiplier and its page). It keeps each reader's place in each document and a log of every stretch they read, and adds those up for the Stats page. Everything belongs to the one reader: no sign-in, no accounts.
 
 ### How the repos connect
 
-1. The frontend signs in (`/auth/login` or `/auth/register`) and keeps the returned token in browser storage, sending it as `Authorization: Bearer` on every call.
+1. The frontend loads the reader's preferred speed from `/profile`. There is no sign-in.
 2. Uploading posts the PDF to `/upload`; the response arrives only once the words are extracted.
 3. Opening a document fetches `/documents/{id}` (with the saved place), then streams `/documents/{id}/content` in 20,000-word windows: up to the saved place first, the rest behind the reader.
 4. While reading, the frontend posts the place to `/progress` every few seconds and on pause/hide/leave, and each continuous stretch to `/sessions`. Both use `keepalive` so they survive the tab closing.
@@ -18,54 +18,39 @@ The backend turns an uploaded PDF into a list of words ready for one-word-at-a-t
 
 | Submodule | Trigger |
 |---|---|
-| Accounts | `POST /auth/register`, `POST /auth/login`, `GET /auth/me` |
+| Profile | `GET /profile` |
 | Upload | `POST /upload` |
 | Library & reading text | `GET /documents`, `GET /documents/{id}`, `GET /documents/{id}/content`, `DELETE /documents/{id}` |
 | Place & reading log | `POST /progress`, `POST /sessions` |
 | Stats | `GET /analytics/summary` |
 | Startup | app lifespan: migrations, then removing unfinished documents from older versions |
 
-Cross-cutting pieces every submodule relies on: `get_current_user` (401 for any bad token), `get_owned_document` (404 for someone else's document), JSON logging with one line per request, the upload size middleware, and the sign-in rate limiter.
+Cross-cutting pieces every submodule relies on: `get_reader` (the one reader), `refuse_other_websites` (403 for another site's `Origin`), `get_owned_document` (404 for a missing document), JSON logging with one line per request, and the upload size middleware.
 
 ---
 
-## Submodule: Accounts
+## Submodule: Profile
 
 ### Trigger
-`POST /auth/register` (JSON email + password), `POST /auth/login` (OAuth2 password form: `username`, `password`), `GET /auth/me`.
+`GET /profile`.
 
 ### Business use case
-Create an account, sign in, and let the frontend check a saved sign-in on load.
+Give the frontend the speed the reader last read at, for time estimates and new documents.
 
 ### Flow (English)
-Register: count the attempt against the address's sign-up limit → refuse an email that exists (409) → hash the password and create the account at the default speed (a simultaneous duplicate also answers 409) → return a token and the account.
-Login: count the attempt against the address+email limit → find the account → same 401 for an unknown email or a wrong password → return a token and the account.
+Startup makes sure the one reader exists → return their id and preferred speed.
 
 ### Helpers
-- `enforce_rate_limit(limiter, key, label)` — Tier 1 (`rate_limit.py`). Raises 429 with `Retry-After` once over the limit; logs the hit without the key.
-- `client_address(request)`, `login_attempt_key(request, email)` — Tier 1. Login is keyed per address+email so guessing one account doesn't lock out others behind the same network.
-- `find_user_by_email(db, email)`, `create_user(db, ...)` — Tier 2 (`queries/users.py`). Emails stored lower case; `create_user` raises `EmailTaken` on the unique-index violation.
-- `hash_password`, `verify_password`, `create_access_token` — Tier 1 (`security.py`). bcrypt; passwords over 72 bytes are refused by `UserCreate` validation (bcrypt 5 rejects them).
+- `ensure_reader(db)`, `get_reader` — `queries/users.py`.
 
 ### Data model
-`users`: email (unique index), hashed_password, preferred_wpm, created_at. Login looks up by the unique email index.
+`users`: one row with preferred_wpm and created_at. Migration `0003` merged any older accounts into it.
 
 ### Security & scoping
-Public endpoints, rate limited in memory per process: sign-in 10 per 5 minutes per address+email, sign-up 10 per hour per address (settings). Tokens are HS256 JWTs (`sub` = user id), 14 days; no revocation. A different user calling `/auth/me` gets their own account; there is no way to name another account.
+No sign-in: anyone who can reach the API has full access. `refuse_other_websites` (`origin_check.py`) stops other sites open in the reader's browser from sending requests.
 
 ### Tests
-#### Layer 1 — DB helper tests
-`test_queries.py`: email stored lower case and found case-insensitively; a registered email raises `EmailTaken`.
-#### Layer 2 — Non-DB helper tests
-`test_rate_limit.py`: allows up to the limit then reports the wait; attempts age out; keys are separate.
-#### Layer 3 — Flow tests
-`test_flows.py`: a registered email gets 409 without creating anything; a simultaneous duplicate (`EmailTaken`) gets 409; login counts the attempt before checking the password.
-#### Layer 4 — API e2e
-`test_api.py`: register → login → me round trip; duplicate 409; wrong password 401; 72-byte password accepted, 73-byte/multibyte refused with 422. `test_rate_limit.py`: the 11th wrong password is 429 with Retry-After while another account from the same address still gets 401; the 11th sign-up from one address is 429.
-#### Layer 5 — API user journey
-Sign up, sign in with the same password, read `/auth/me`, then sign in with a wrong password 11 times and confirm 429.
-#### Layer 6 — Browser e2e
-See the frontend doc (sign up, sign in, sign out).
+`test_queries.py`: one reader however often it is set up. `test_migrations.py`: separate accounts become one library. `test_app_setup.py`: other websites get 403; Fovea's pages, `/docs` and tools without an `Origin` are let through.
 
 ### Visual checklist (manual, on request)
 n/a — no UI here; see the frontend doc.
@@ -107,7 +92,7 @@ The route is a plain `def`, so FastAPI runs it on a worker thread and the event 
 `documents`: user_id (indexed), title, original_filename, stored_path, tokens_path, page_count, word_count, status (always `ready` now), error (unused, kept), created_at. Words live on disk as JSON `[{t, o, m, p}, …]`.
 
 ### Security & scoping
-Signed-in readers only; files go under the reader's own folder with random names, so nothing in the request picks a path. The size, type, storage and time limits protect the server from one reader.
+Files go under the reader's folder with random names, so nothing in the request picks a path. The size, type, storage and time limits protect the server from one reader.
 
 ### Tests
 #### Layer 1 — DB helper tests
@@ -252,7 +237,7 @@ Every query filters on the caller's id; the endpoint takes no document id.
 #### Layer 3 — Flow tests
 `test_flows.py`: the reader's offset reaches every day calculation and the trend.
 #### Layer 4 — API e2e
-`test_analytics.py`: UTC−12 and UTC+14 put the same session on different days; an impossible offset is 422. `test_api.py`: totals, weighted average, streak; an empty account counts no documents even though other readers have some.
+`test_analytics.py`: UTC−12 and UTC+14 put the same session on different days; an impossible offset is 422. `test_api.py`: totals, weighted average, streak.
 #### Layer 5 — API user journey
 Log stretches on two consecutive days (by offset) and confirm a two-day streak.
 #### Layer 6 — Browser e2e

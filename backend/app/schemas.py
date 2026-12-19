@@ -1,45 +1,19 @@
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.config import get_settings
 
 _settings = get_settings()
 
-# --- auth ---------------------------------------------------------------
-
-# bcrypt only hashes the first 72 bytes, and the installed version refuses longer input.
-MAX_PASSWORD_BYTES = 72
+# --- profile ------------------------------------------------------------
 
 
-class UserCreate(BaseModel):
-    email: EmailStr
-    password: str = Field(min_length=8)
-
-    @field_validator("password")
-    @classmethod
-    def _fits_bcrypt(cls, password: str) -> str:
-        if len(password.encode("utf-8")) > MAX_PASSWORD_BYTES:
-            raise ValueError(
-                f"Password is too long: use at most {MAX_PASSWORD_BYTES} bytes "
-                "(72 plain letters, fewer with accents or symbols)"
-            )
-        return password
-
-
-class UserOut(BaseModel):
+class ProfileOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
-    email: EmailStr
     preferred_wpm: int
-    created_at: datetime
-
-
-class Token(BaseModel):
-    access_token: str
-    token_type: str = "bearer"
-    user: UserOut
 
 
 # --- documents ----------------------------------------------------------

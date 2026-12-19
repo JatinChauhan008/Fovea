@@ -28,3 +28,17 @@ def test_log_lines_are_json_with_their_fields():
     assert line["logger"] == "app.test"
     assert line["user_id"] == 7
     assert line["words"] == 1200
+
+
+def test_other_websites_cannot_send_requests(client):
+    pdf = {"file": ("a.pdf", b"%PDF", "application/pdf")}
+
+    for origin in ("https://evil.example", "null"):
+        refused = client.post("/upload", files=pdf, headers={"Origin": origin})
+        assert refused.status_code == 403
+
+
+def test_foveas_own_pages_and_the_api_docs_can(client):
+    for origin in ("http://localhost:3000", "http://testserver"):
+        assert client.get("/documents", headers={"Origin": origin}).status_code == 200
+    assert client.get("/documents").status_code == 200
