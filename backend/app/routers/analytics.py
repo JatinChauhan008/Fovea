@@ -22,8 +22,8 @@ from app.queries.analytics import (
     reading_totals,
     recent_sessions,
 )
+from app.queries.users import get_reader
 from app.schemas import AnalyticsSummary
-from app.security import get_current_user
 from app.services.analytics import daily_trend, history_cutoff, local_day, reading_streak
 
 router = APIRouter(prefix="/analytics", tags=["analytics"])
@@ -35,7 +35,7 @@ _MAX_OFFSET_MINUTES = 14 * 60
 @router.get("/summary", response_model=AnalyticsSummary)
 def summary(
     utc_offset_minutes: int = Query(0, ge=-_MAX_OFFSET_MINUTES, le=_MAX_OFFSET_MINUTES),
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_reader),
     db: Session = Depends(get_db),
 ) -> AnalyticsSummary:
     """The reader's reading totals, streak and daily speed chart."""

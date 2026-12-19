@@ -11,26 +11,23 @@ import { DocumentRow } from "@/components/DocumentRow";
 import { ErrorText, PageHeading, PageLoading, TextLink } from "@/components/PageParts";
 import { UploadDropzone } from "@/components/UploadDropzone";
 import { api } from "@/lib/api";
-import { useRequireAuth } from "@/lib/auth";
 import { DEFAULT_WPM } from "@/lib/constants";
+import { useProfile } from "@/lib/profile";
 import type { Doc } from "@/lib/types";
 
 export default function LibraryPage() {
-  const { user, loading } = useRequireAuth();
+  const { profile } = useProfile();
   const [docs, setDocs] = useState<Doc[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [fetching, setFetching] = useState(true);
 
-  // Keyed on the account, not the account object, so a speed update doesn't refetch.
-  const userId = user?.id;
   useEffect(() => {
-    if (userId === undefined) return;
     api
       .documents()
       .then(setDocs)
       .catch((err) => setError(err.message))
       .finally(() => setFetching(false));
-  }, [userId]);
+  }, []);
 
   const remove = async (target: Doc) => {
     try {
@@ -50,9 +47,9 @@ export default function LibraryPage() {
     return open[0] ?? null;
   }, [docs]);
 
-  if (loading || !user) return <PageLoading />;
+  if (!profile) return <PageLoading />;
 
-  const wpm = user.preferred_wpm || DEFAULT_WPM;
+  const wpm = profile.preferred_wpm || DEFAULT_WPM;
 
   return (
     <div className="pb-20 pt-8">

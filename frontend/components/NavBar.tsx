@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useAuth } from "@/lib/auth";
 
 const LINKS = [
   { href: "/", label: "Library" },
@@ -19,7 +18,6 @@ export function Wordmark() {
 }
 
 export function NavBar() {
-  const { user, logout } = useAuth();
   const pathname = usePathname();
 
   // The reader is a full-attention surface; chrome would compete with the words.
@@ -31,34 +29,23 @@ export function NavBar() {
         <Wordmark />
       </Link>
 
-      {user && (
-        <nav aria-label="Main" className="flex items-baseline gap-5 text-sm">
-          {LINKS.map((link) => {
-            const active = pathname === link.href;
-            return (
-              <Link
-                key={link.href}
-                href={link.href}
-                aria-current={active ? "page" : undefined}
-                className={`rounded-sm underline-offset-[6px] ${
-                  active ? "text-ink underline decoration-1" : "text-muted hover:text-ink"
-                }`}
-              >
-                {link.label}
-              </Link>
-            );
-          })}
-        </nav>
-      )}
-
-      {user && (
-        <div className="ml-auto flex items-baseline gap-4 text-sm">
-          <span className="hidden max-w-56 truncate text-faint sm:inline">{user.email}</span>
-          <button type="button" onClick={logout} className="tap rounded-sm text-muted hover:text-ink">
-            Sign out
-          </button>
-        </div>
-      )}
+      <nav aria-label="Main" className="flex items-baseline gap-5 text-sm">
+        {LINKS.map((link) => {
+          const active = pathname === link.href;
+          return (
+            <Link
+              key={link.href}
+              href={link.href}
+              aria-current={active ? "page" : undefined}
+              className={`rounded-sm underline-offset-[6px] ${
+                active ? "text-ink underline decoration-1" : "text-muted hover:text-ink"
+              }`}
+            >
+              {link.label}
+            </Link>
+          );
+        })}
+      </nav>
     </header>
   );
 }

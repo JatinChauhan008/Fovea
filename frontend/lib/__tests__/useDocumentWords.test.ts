@@ -5,7 +5,7 @@
 
 import { renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Content, Doc, User, WordToken } from "../types";
+import type { Content, Doc, Profile, WordToken } from "../types";
 import { useDocumentWords } from "../useDocumentWords";
 
 const documentMock = vi.fn();
@@ -21,7 +21,7 @@ vi.mock("../constants", async (importOriginal) => ({
   CONTENT_CHUNK: 2,
 }));
 
-const reader: User = { id: 1, email: "a@example.com", preferred_wpm: 320, created_at: "" };
+const reader: Profile = { id: 1, preferred_wpm: 320 };
 const words: WordToken[] = ["a", "b", "c", "d", "e"].map((t) => ({ t, o: 0, m: 1, p: 1 }));
 
 function doc(progress: Doc["progress"] = null): Doc {
@@ -106,7 +106,7 @@ describe("useDocumentWords", () => {
     expect(result.current.loaded?.tokens).toHaveLength(2);
   });
 
-  it("waits for the sign-in before loading anything", () => {
+  it("waits for the profile before loading anything", () => {
     renderHook(() => useDocumentWords(9, null));
 
     expect(documentMock).not.toHaveBeenCalled();

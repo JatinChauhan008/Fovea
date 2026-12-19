@@ -10,7 +10,6 @@ import { useEffect, useState } from "react";
 import { ErrorText, PageHeading, PageLoading } from "@/components/PageParts";
 import { TrendChart } from "@/components/TrendChart";
 import { api } from "@/lib/api";
-import { useRequireAuth } from "@/lib/auth";
 import { formatDuration } from "@/lib/format";
 import type { Analytics } from "@/lib/types";
 
@@ -30,21 +29,16 @@ function shortDate(iso: string) {
 }
 
 export default function AnalyticsPage() {
-  const { user, loading } = useRequireAuth();
   const [data, setData] = useState<Analytics | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const userId = user?.id;
   useEffect(() => {
-    if (userId === undefined) return;
     // getTimezoneOffset counts minutes *behind* UTC, so flip its sign.
     api
       .analytics(-new Date().getTimezoneOffset())
       .then(setData)
       .catch((err) => setError(err.message));
-  }, [userId]);
-
-  if (loading || !user) return <PageLoading />;
+  }, []);
 
   return (
     <div className="pb-20 pt-8">

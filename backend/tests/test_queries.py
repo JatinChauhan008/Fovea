@@ -1,7 +1,5 @@
 """Database helpers and the ownership check, against the real test database."""
 
-import uuid
-
 import pytest
 from fastapi import HTTPException
 
@@ -11,7 +9,7 @@ from app.permissions import get_owned_document
 from app.queries.documents import create_document, delete_document, list_documents
 from app.queries.progress import find_progress, progress_by_document, save_progress
 from app.queries.sessions import add_reading_session
-from app.queries.users import EmailTaken, create_user, find_user_by_email
+from app.queries.users import ensure_reader, get_reader
 
 
 @pytest.fixture
@@ -21,9 +19,10 @@ def db():
 
 
 def _reader(db) -> User:
-    return create_user(
-        db, email=f"q-{uuid.uuid4().hex[:8]}@example.com", hashed_password="x", preferred_wpm=250
-    )
+    user = User()
+    db.add(user)
+    db.commit()
+    return user
 
 
 def _document(db, user: User, title: str = "Book"):
@@ -39,19 +38,11 @@ def _document(db, user: User, title: str = "Book"):
     )
 
 
-def test_create_user_stores_the_email_in_lower_case_and_finds_it_either_way(db):
-    user = create_user(db, email="Mixed@Example.com", hashed_password="x", preferred_wpm=250)
+def test_there_is_one_reader_however_often_it_is_set_up(db):
+    reader = ensure_reader(db)
 
-    assert user.email == "mixed@example.com"
-    assert find_user_by_email(db, "MIXED@example.COM").id == user.id
-    assert find_user_by_email(db, "nobody@example.com") is None
-
-
-def test_create_user_refuses_an_email_that_is_already_registered(db):
-    create_user(db, email="twice@example.com", hashed_password="x", preferred_wpm=250)
-
-    with pytest.raises(EmailTaken):
-        create_user(db, email="TWICE@example.com", hashed_password="y", preferred_wpm=250)
+    assert ensure_reader(db).id == reader.id
+    assert get_reader(db).id == reader.id
 
 
 def test_list_documents_returns_only_the_readers_own_newest_first(db):
@@ -96,6 +87,21 @@ def test_save_progress_creates_then_updates_one_place_and_remembers_the_speed(db
     assert list(progress_by_document(db, reader.id)) == [document.id]
     db.refresh(reader)
     assert reader.preferred_wpm == 450
+
+
+def test_two_first_saves_at_once_keep_one_place(db, monkeypatch):
+    reader = _reader(db)
+    document = _document(db, reader)
+    save_progress(db, reader, document.id, word_index=10, page=1, wpm=300)
+
+    # The second save looked before the first had been written, so it saw no place.
+    answers = iter([None])
+    monkeypatch.setattr(
+        "app.queries.progress.find_progress", lambda *args: next(answers, find_progress(*args))
+    )
+    save_progress(db, reader, document.id, word_index=40, page=2, wpm=300)
+
+    assert find_progress(db, reader.id, document.id).word_index == 40
 
 
 def test_the_owner_can_load_their_document(db):

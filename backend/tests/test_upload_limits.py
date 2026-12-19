@@ -12,27 +12,23 @@ def settings(monkeypatch):
     return get_settings()
 
 
-def _stored_files(client, auth) -> list:
-    user_id = client.get("/auth/me", headers=auth).json()["id"]
+def _stored_files(client) -> list:
+    user_id = client.get("/profile").json()["id"]
     folder = get_settings().storage_dir / str(user_id)
     return list(folder.iterdir()) if folder.exists() else []
 
 
-def test_an_oversized_upload_is_refused_from_its_declared_size(client, auth, settings, monkeypatch):
+def test_an_oversized_upload_is_refused_from_its_declared_size(client, settings, monkeypatch):
     monkeypatch.setattr(settings, "max_upload_mb", 1)
     big = make_pdf() + b"0" * (2 * 1024 * 1024)
 
-    response = client.post(
-        "/upload", files={"file": ("big.pdf", big, "application/pdf")}, headers=auth
-    )
+    response = client.post("/upload", files={"file": ("big.pdf", big, "application/pdf")})
 
     assert response.status_code == 413
-    assert _stored_files(client, auth) == []
+    assert _stored_files(client) == []
 
 
-def test_an_oversized_upload_without_a_declared_size_is_cut_off(
-    client, auth, settings, monkeypatch
-):
+def test_an_oversized_upload_without_a_declared_size_is_cut_off(client, settings, monkeypatch):
     monkeypatch.setattr(settings, "max_upload_mb", 1)
     boundary = "fovea-boundary"
     head = (
@@ -49,50 +45,43 @@ def test_an_oversized_upload_without_a_declared_size_is_cut_off(
     response = client.post(
         "/upload",
         content=body(),
-        headers={**auth, "Content-Type": f"multipart/form-data; boundary={boundary}"},
+        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
     )
 
     assert response.status_code == 413
-    assert _stored_files(client, auth) == []
+    assert _stored_files(client) == []
 
 
-def test_uploads_stop_once_a_reader_runs_out_of_storage(client, auth, settings, monkeypatch):
-    first = client.post(
-        "/upload", files={"file": ("one.pdf", make_pdf(), "application/pdf")}, headers=auth
-    )
+def test_uploads_stop_once_a_reader_runs_out_of_storage(client, settings, monkeypatch):
+    first = client.post("/upload", files={"file": ("one.pdf", make_pdf(), "application/pdf")})
     assert first.status_code == 201
-    used = sum(f.stat().st_size for f in _stored_files(client, auth))
+    used = sum(f.stat().st_size for f in _stored_files(client))
     monkeypatch.setattr(settings, "max_storage_mb", used / (1024 * 1024))
 
-    second = client.post(
-        "/upload", files={"file": ("two.pdf", make_pdf(), "application/pdf")}, headers=auth
-    )
+    second = client.post("/upload", files={"file": ("two.pdf", make_pdf(), "application/pdf")})
 
     assert second.status_code == 413
     assert "storage" in second.json()["detail"]
-    assert len(client.get("/documents", headers=auth).json()) == 1
-    assert sum(f.stat().st_size for f in _stored_files(client, auth)) == used
+    assert len(client.get("/documents").json()) == 1
+    assert sum(f.stat().st_size for f in _stored_files(client)) == used
 
 
-def test_an_unreadable_pdf_gets_a_plain_message(client, auth):
+def test_an_unreadable_pdf_gets_a_plain_message(client):
     response = client.post(
         "/upload",
         files={"file": ("broken.pdf", b"%PDF-1.7 this is not really a pdf", "application/pdf")},
-        headers=auth,
     )
 
     assert response.status_code == 422
     assert response.json()["detail"] == "This file couldn't be read as a PDF."
-    assert _stored_files(client, auth) == []
+    assert _stored_files(client) == []
 
 
-def test_a_pdf_that_takes_too_long_is_given_up_on(client, auth, settings, monkeypatch):
+def test_a_pdf_that_takes_too_long_is_given_up_on(client, settings, monkeypatch):
     monkeypatch.setattr(settings, "pdf_timeout_seconds", 0.01)
 
-    response = client.post(
-        "/upload", files={"file": ("slow.pdf", make_pdf(), "application/pdf")}, headers=auth
-    )
+    response = client.post("/upload", files={"file": ("slow.pdf", make_pdf(), "application/pdf")})
 
     assert response.status_code == 422
     assert "too long" in response.json()["detail"]
-    assert _stored_files(client, auth) == []
+    assert _stored_files(client) == []

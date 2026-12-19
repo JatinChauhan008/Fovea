@@ -9,9 +9,8 @@ from unittest.mock import MagicMock, call
 import pytest
 from fastapi import HTTPException
 
-from app.queries.users import EmailTaken
-from app.routers import analytics, auth, documents, progress
-from app.schemas import ProgressIn, SessionIn, UserCreate
+from app.routers import analytics, documents, progress
+from app.schemas import ProgressIn, SessionIn
 from app.services.extraction import ExtractedPdf
 from app.services.pdf_service import PdfExtractionError
 from app.services.uploads import UploadRejected
@@ -146,50 +145,6 @@ def test_logging_a_stretch_saves_the_clamped_word_count(monkeypatch):
     )
 
     assert add.call_args.kwargs["words_read"] == 42
-
-
-def _sign_up(monkeypatch, *, existing=None, create_error=None):
-    monkeypatch.setattr(auth, "enforce_rate_limit", MagicMock())
-    monkeypatch.setattr(auth, "find_user_by_email", MagicMock(return_value=existing))
-    monkeypatch.setattr(auth, "hash_password", MagicMock(return_value="hashed"))
-    create = MagicMock(side_effect=create_error)
-    monkeypatch.setattr(auth, "create_user", create)
-    request = MagicMock(client=MagicMock(host="1.2.3.4"))
-    payload = UserCreate(email="new@example.com", password="long-enough")
-    return create, lambda: auth.register(payload, request, db=MagicMock())
-
-
-def test_sign_up_refuses_a_registered_email_without_creating_anything(monkeypatch):
-    create, register = _sign_up(monkeypatch, existing=MagicMock())
-
-    with pytest.raises(HTTPException) as refused:
-        register()
-
-    assert refused.value.status_code == 409
-    create.assert_not_called()
-
-
-def test_sign_up_answers_409_when_the_same_email_signs_up_at_the_same_moment(monkeypatch):
-    _, register = _sign_up(monkeypatch, create_error=EmailTaken())
-
-    with pytest.raises(HTTPException) as refused:
-        register()
-
-    assert refused.value.status_code == 409
-
-
-def test_sign_in_counts_the_attempt_before_checking_the_password(monkeypatch):
-    steps = MagicMock()
-    steps.find_user_by_email.return_value = None
-    for name in ("enforce_rate_limit", "find_user_by_email"):
-        monkeypatch.setattr(auth, name, getattr(steps, name))
-    form = MagicMock(username="a@example.com", password="nope")
-
-    with pytest.raises(HTTPException) as refused:
-        auth.login(MagicMock(client=MagicMock(host="1.2.3.4")), form=form, db=MagicMock())
-
-    assert refused.value.status_code == 401
-    assert [c[0] for c in steps.method_calls] == ["enforce_rate_limit", "find_user_by_email"]
 
 
 def test_stats_use_the_readers_offset_for_every_day_calculation(monkeypatch):

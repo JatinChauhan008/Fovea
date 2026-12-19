@@ -13,8 +13,8 @@ from app.models import User
 from app.permissions import get_owned_document
 from app.queries.progress import save_progress
 from app.queries.sessions import add_reading_session
+from app.queries.users import get_reader
 from app.schemas import ProgressIn, ProgressOut, SessionIn, SessionOut
-from app.security import get_current_user
 from app.services.reading import clamp_position, progress_out, words_in_stretch
 
 router = APIRouter(tags=["progress"])
@@ -23,11 +23,11 @@ router = APIRouter(tags=["progress"])
 @router.post("/progress", response_model=ProgressOut)
 def save_place(
     payload: ProgressIn,
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_reader),
     db: Session = Depends(get_db),
 ) -> ProgressOut | None:
     """Remember where the reader is, and the speed they're reading at."""
-    # Load the document, refusing anyone but its owner.
+    # Load the document, or answer 404.
     document = get_owned_document(db, payload.document_id, user)
 
     # Keep the word and page inside the document.
@@ -44,11 +44,11 @@ def save_place(
 @router.post("/sessions", response_model=SessionOut, status_code=status.HTTP_201_CREATED)
 def log_reading(
     payload: SessionIn,
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_reader),
     db: Session = Depends(get_db),
 ) -> SessionOut:
     """Log one continuous stretch of reading: the raw signal behind the Stats page."""
-    # Load the document, refusing anyone but its owner.
+    # Load the document, or answer 404.
     document = get_owned_document(db, payload.document_id, user)
 
     # Count only words inside the document, never a negative stretch.

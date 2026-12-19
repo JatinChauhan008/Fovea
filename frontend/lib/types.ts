@@ -1,14 +1,6 @@
-export interface User {
+export interface Profile {
   id: number;
-  email: string;
   preferred_wpm: number;
-  created_at: string;
-}
-
-export interface AuthResponse {
-  access_token: string;
-  token_type: string;
-  user: User;
 }
 
 export interface Progress {
